@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Triangle Quest: Grade 3 Geometry</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f0f9ff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+        .triangle-canvas {
+            filter: drop-shadow(0 4px 10px rgba(0,0,0,0.15));
+            transition: all 0.3s ease;
+        }
+        .heart-icon {
+            display: inline-block;
+            transition: transform 0.3s ease;
+        }
+        .heart-lost {
+            filter: grayscale(1);
+            opacity: 0.3;
+            transform: scale(0.8);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen p-4">
+
+    <!-- Header Section -->
+    <header class="text-center mb-6 mt-4">
+        <h1 class="text-4xl font-bold text-blue-600 mb-2">Triangle Quest! 📐</h1>
+        <p class="text-gray-600 font-medium text-lg italic">Watch out! Only 2 mistakes allowed!</p>
+    </header>
+
+    <!-- Game Container -->
+    <main class="w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row">
+        
+        <!-- Sidebar: Reference Guide -->
+        <aside class="w-full md:w-1/3 p-6 bg-blue-50 border-r border-blue-100">
+            <h2 class="font-bold text-blue-800 mb-4 text-xl">Triangle Guide</h2>
+            
+            <div class="space-y-4 text-sm">
+                <div class="p-3 bg-white rounded-xl shadow-sm border-l-4 border-green-400">
+                    <p class="font-bold text-green-700">Equilateral</p>
+                    <p>3 equal sides. Perfectly balanced!</p>
+                </div>
+                <div class="p-3 bg-white rounded-xl shadow-sm border-l-4 border-yellow-400">
+                    <p class="font-bold text-yellow-700">Isosceles</p>
+                    <p>2 equal sides. Tall and skinny!</p>
+                </div>
+                <div class="p-3 bg-white rounded-xl shadow-sm border-l-4 border-red-400">
+                    <p class="font-bold text-red-700">Scalene</p>
+                    <p>0 equal sides. Wacky and tilted!</p>
+                </div>
+                <hr class="border-blue-100">
+                <div class="p-3 bg-white rounded-xl shadow-sm border-l-4 border-purple-400">
+                    <p class="font-bold text-purple-700">Right Triangle</p>
+                    <p>Has a "Square Corner" (90°).</p>
+                </div>
+            </div>
+
+            <div class="mt-8 text-center space-y-4">
+                <div class="text-3xl font-bold text-blue-600" id="scoreDisplay">Score: 0</div>
+                <div id="livesContainer" class="flex justify-center gap-2 text-2xl">
+                    <span class="heart-icon">❤️</span>
+                    <span class="heart-icon">❤️</span>
+                </div>
+                <div class="text-sm text-gray-500" id="levelDisplay">Accuracy is key!</div>
+            </div>
+        </aside>
+
+        <!-- Main Game Area -->
+        <section class="flex-1 p-6 flex flex-col items-center justify-between">
+            <div id="messageBox" class="w-full text-center p-4 rounded-xl mb-4 font-bold text-lg h-16 flex items-center justify-center bg-blue-100 text-blue-800">
+                Which triangle is this?
+            </div>
+
+            <!-- Canvas Container -->
+            <div class="relative w-full aspect-square max-w-[400px] flex items-center justify-center bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200">
+                <canvas id="gameCanvas" width="400" height="400" class="triangle-canvas"></canvas>
+            </div>
+
+            <!-- Interaction Area -->
+            <div class="w-full mt-6">
+                <div id="buttonGrid" class="grid grid-cols-2 gap-3">
+                    <!-- Buttons injected by JS -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Feedback Overlay -->
+    <div id="feedbackModal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl text-center max-w-sm w-full">
+            <div id="feedbackEmoji" class="text-6xl mb-4">🌟</div>
+            <h2 id="feedbackTitle" class="text-2xl font-bold mb-2">Great Job!</h2>
+            <p id="feedbackText" class="text-gray-600 mb-6 italic"></p>
+            <button id="modalBtn" onclick="nextRound()" class="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl transition shadow-lg">
+                Next Triangle!
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const messageBox = document.getElementById('messageBox');
+        const buttonGrid = document.getElementById('buttonGrid');
+        const feedbackModal = document.getElementById('feedbackModal');
+        const feedbackTitle = document.getElementById('feedbackTitle');
+        const feedbackText = document.getElementById('feedbackText');
+        const feedbackEmoji = document.getElementById('feedbackEmoji');
+        const livesIcons = document.querySelectorAll('.heart-icon');
+
+        let score = 0;
+        let mistakes = 0;
+        const maxMistakes = 2;
+        let currentTriangle = null;
+
+        const TRIANGLE_TYPES = [
+            { id: 'equilateral', label: 'Equilateral', description: 'all sides are exactly the same!' },
+            { id: 'isosceles', label: 'Isosceles', description: 'it has two long sides that match!' },
+            { id: 'scalene', label: 'Scalene', description: 'it is leaning and no sides match!' },
+            { id: 'right', label: 'Right Triangle', description: 'it has a perfect square corner!' }
+        ];
+
+        function nextRound() {
+            if (mistakes >= maxMistakes) {
+                resetGame();
+                return;
+            }
+            feedbackModal.classList.add('hidden');
+            messageBox.textContent = "Look closely at the sides and corners!";
+            messageBox.className = "w-full text-center p-4 rounded-xl mb-4 font-bold text-lg h-16 flex items-center justify-center bg-blue-100 text-blue-800";
+            
+            const typeIndex = Math.floor(Math.random() * TRIANGLE_TYPES.length);
+            currentTriangle = TRIANGLE_TYPES[typeIndex];
+            
+            drawTriangle(currentTriangle.id);
+            setupButtons();
+        }
+
+        function drawTriangle(type) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = 200, cy = 200;
+            let p1, p2, p3;
+
+            ctx.beginPath();
+            ctx.lineWidth = 10;
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#2563eb';
+            ctx.fillStyle = '#eff6ff';
+
+            if (type === 'equilateral') {
+                const size = 180;
+                const h = size * Math.sqrt(3) / 2;
+                p1 = { x: cx, y: cy - h/2 };
+                p2 = { x: cx - size/2, y: cy + h/2 };
+                p3 = { x: cx + size/2, y: cy + h/2 };
+            } else if (type === 'isosceles') {
+                // Make it very distinct: tall and narrow
+                p1 = { x: cx, y: cy - 140 };
+                p2 = { x: cx - 45, y: cy + 120 };
+                p3 = { x: cx + 45, y: cy + 120 };
+            } else if (type === 'scalene') {
+                // Make it very wacky/skewed
+                p1 = { x: cx - 120, y: cy - 30 };
+                p2 = { x: cx - 80, y: cy + 130 };
+                p3 = { x: cx + 140, y: cy + 60 };
+            } else if (type === 'right') {
+                p1 = { x: cx - 80, y: cy - 100 };
+                p2 = { x: cx - 80, y: cy + 100 };
+                p3 = { x: cx + 120, y: cy + 100 };
+                
+                // Draw Square Corner
+                ctx.save();
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(p2.x, p2.y - 30, 30, 30);
+                ctx.restore();
+            }
+
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Draw Tick Marks
+            if (type === 'equilateral') {
+                drawTick(p1, p2, 1); drawTick(p2, p3, 1); drawTick(p3, p1, 1);
+            } else if (type === 'isosceles') {
+                drawTick(p1, p2, 2); drawTick(p1, p3, 2);
+            }
+        }
+
+        function drawTick(pt1, pt2, count) {
+            const mx = (pt1.x + pt2.x) / 2, my = (pt1.y + pt2.y) / 2;
+            const ang = Math.atan2(pt2.y - pt1.y, pt2.x - pt1.x) + Math.PI/2;
+            ctx.save();
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 4;
+            ctx.translate(mx, my);
+            ctx.rotate(ang);
+            for(let i=0; i<count; i++) {
+                const off = (i - (count-1)/2) * 10;
+                ctx.beginPath(); ctx.moveTo(off, -12); ctx.lineTo(off, 12); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function setupButtons() {
+            buttonGrid.innerHTML = '';
+            TRIANGLE_TYPES.forEach(t => {
+                const btn = document.createElement('button');
+                btn.textContent = t.label;
+                btn.className = "py-4 bg-white border-2 border-slate-200 hover:border-blue-500 rounded-2xl font-bold transition-all transform active:scale-95";
+                btn.onclick = () => checkAnswer(t.id);
+                buttonGrid.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(id) {
+            if (id === currentTriangle.id) {
+                score += 10;
+                scoreDisplay.textContent = `Score: ${score}`;
+                showFeedback(true);
+            } else {
+                mistakes++;
+                updateHearts();
+                if (mistakes >= maxMistakes) {
+                    showGameOver();
+                } else {
+                    messageBox.textContent = "Oops! Look at the sides again.";
+                    messageBox.className = "w-full text-center p-4 rounded-xl mb-4 font-bold text-lg h-16 flex items-center justify-center bg-red-100 text-red-800 animate-bounce";
+                }
+            }
+        }
+
+        function updateHearts() {
+            livesIcons.forEach((icon, index) => {
+                if (index < mistakes) icon.classList.add('heart-lost');
+                else icon.classList.remove('heart-lost');
+            });
+        }
+
+        function showFeedback(correct) {
+            feedbackEmoji.textContent = '🌟';
+            feedbackTitle.textContent = 'Correct!';
+            feedbackText.textContent = `That's a ${currentTriangle.label} triangle because ${currentTriangle.description}`;
+            document.getElementById('modalBtn').textContent = "Next Triangle!";
+            feedbackModal.classList.remove('hidden');
+        }
+
+        function showGameOver() {
+            feedbackEmoji.textContent = '❌';
+            feedbackTitle.textContent = 'Game Over!';
+            feedbackText.textContent = `You made ${maxMistakes} mistakes. Your final score was ${score}. Try again to become a master!`;
+            document.getElementById('modalBtn').textContent = "Restart Game";
+            feedbackModal.classList.remove('hidden');
+        }
+
+        function resetGame() {
+            score = 0;
+            mistakes = 0;
+            scoreDisplay.textContent = `Score: 0`;
+            updateHearts();
+            nextRound();
+        }
+
+        window.onload = nextRound;
+    </script>
+</body>
+</html>
